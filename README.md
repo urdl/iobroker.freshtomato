@@ -39,6 +39,8 @@ No SSH or Telnet access is needed; the adapter only talks to the web interface.
 | Request timeout | `15` s | How long a single request may take, between 5 and 120 seconds. Raise it for an older router or a slow link. |
 | Offline timeout | `120` s | Grace before a device without a live signal is marked offline, between 0 and 3600 seconds. See *Presence* below. |
 | Create one channel per connected device | on | Turn off on busy networks; the full list stays available as JSON. Per-device traffic logging needs these channels. |
+| Remove channels of devices offline for a long time | off | Off by default, so an update changes nothing until this is switched on. See *Device cleanup* below. |
+| Remove after (days offline) | `30` | Shown when the above is on, between 0 and 3650 days. Counted on top of the offline timeout, not instead of it; 0 removes a device as soon as it is marked offline. |
 | Allow rebooting the router | off | Until this is set, `system.reboot` exists but cannot be written |
 | InfluxDB instance | disabled | Which InfluxDB adapter instance records the KPIs. See *InfluxDB logging* below. |
 | Datapoint prefix | – | Stored as the InfluxDB alias, e.g. `freshtomato.system.load1`. Empty uses the real datapoint id. |
@@ -93,7 +95,7 @@ regenerating it.
 
 | Object | Contents |
 |---|---|
-| `info` | `connection`, `firmware`, `model`, `routerName`, `uptime`, `lastUpdate` |
+| `info` | `connection`, `firmware`, `model`, `routerName`, `uptime`, `lastUpdate`, `deviceHistory` (every device ever seen, as JSON — see *Device cleanup* below) |
 | `system` | CPU temperature, CPU usage, load averages, memory, swap, NVRAM usage, processes, CPU and bootloader details, `reboot` |
 | `network.wan`, `network.wan2` … | IP, netmask, gateway, DNS, domain, host name, protocol, MAC, MTU, connected flag, connection uptime, DHCP lease remaining. Only the WANs reported as in use are created. |
 | `network.lan` | IP, netmask, MAC, gateway, bridge interface, DHCP range |
@@ -103,6 +105,7 @@ regenerating it.
 | `usb.<disk+partition>` | Vendor, product, disk, partition number, volume label, mount point, file system, total/free/used bytes, used percent, `attached`. One entry per mounted partition; unplugging keeps the last known size and only clears `attached`. |
 | `devices` | `count`, `wirelessCount`, `onlineCount`, `offlineCount` and `json` with the full device list |
 | `devices.<mac>` | IP, host name, interface, `online`, `presenceSource`, `lastSeen`, and for wireless clients the signal strength, link rates, band and connection time. Traffic counters when the device is selected, see below. |
+| `actions` | `wakeOnLan` |
 
 Device channels are keyed by MAC address, so a client keeps its object when its
 IP changes. Devices are never deleted, so history stays intact; a device that
@@ -164,13 +167,14 @@ interval it is worth being aware of.
 
 ## Control
 
-Three states can be written to:
+Four states can be written to:
 
 | State | Effect | Guarded |
 |---|---|---|
 | `wlan.<band>.radioEnabled` | Switches that radio on or off | – |
 | `network.<wan>.renewLease` | Renews the DHCP lease of that WAN | – |
 | `system.reboot` | Restarts the router | requires an opt-in, see below |
+| `actions.wakeOnLan` | Sends a Wake on LAN packet | – |
 
 **Switching a radio off disconnects every client on that band**, so a Wi-Fi
 device cannot switch it back on afterwards. Keep a wired path to the router, or
@@ -205,6 +209,24 @@ Note that the command is not verified against real hardware, unlike the rest of
 the adapter. Rebooting a router to test rebooting takes the household offline,
 so what is tested is that the request matches the one the router's own web
 interface sends.
+
+### Wake on LAN
+
+Write one or more MAC addresses, in `aa:bb:cc:dd:ee:ff` notation and separated
+by commas, to `actions.wakeOnLan` to send a Wake on LAN magic packet to each.
+Every address is validated before anything is sent; a single malformed one
+rejects the whole write and logs an error, rather than waking only the valid
+ones.
+
+This goes through the router's own `/wakeup.cgi`, the same endpoint behind its
+*Tools: Wake on LAN* page, and has been verified against a real router: it woke
+a device from off. Sending several MAC addresses in one write has not been
+verified the same way — they are joined with a comma, matching how the router
+itself joins multiple MACs for one static DHCP lease, but the router's own page
+collects them from a textarea in a way this adapter cannot observe.
+
+No opt-in is required, unlike rebooting: waking a device does not disconnect
+anyone else on the network.
 
 ## Per device traffic
 
@@ -246,6 +268,36 @@ Note that this shows how much a device sends, not where it sends it. The router
 offers no per device destination data: its web monitor only records plain HTTP
 host headers and unencrypted DNS, and on a current network it stays empty. For
 destinations, a DNS resolver that logs per client is the tool.
+
+## Device cleanup
+
+A device's channel is never removed on its own: a device that drops off the
+network just keeps its `online` flag flipped to `false`, forever, which is how
+every release up to this one behaved. Over a long enough time this accumulates
+channels for devices that are not coming back — a guest's phone, an old DHCP
+lease.
+
+**Remove channels of devices offline for a long time** turns this into an
+actual cleanup, counted in days on top of the normal offline timeout above, not
+instead of it. `0` removes a device as soon as it is marked offline at all; any
+other number adds that many days of extra grace first. It is **off by default**,
+so updating the adapter changes nothing until this is switched on.
+
+Deleting the channel does not forget the device. `info.deviceHistory` is a JSON
+list of every device ever seen — name, IP address, MAC address, when it was
+first and last seen — kept entirely separately from the live `devices.<mac>`
+channels and never shrunk by cleanup, whether or not cleanup is even enabled.
+It survives an adapter restart, and the first run after updating to a version
+that has this feature backfills it from whatever device channels already exist,
+so nothing already known is lost.
+
+**Known limitation:** `info.deviceHistory` has no cap and nothing ever removes
+an entry from it, by design — that permanence is the point. On a network with
+devices that randomise their MAC address per join (iOS and Android do this on
+networks marked "private" since they no longer have one stable MAC to begin
+with), each new random address becomes its own permanent entry. Over months or
+years on a busy guest network this can add up to a sizeable list, independent
+of whether cleanup itself is enabled.
 
 ## InfluxDB logging
 
@@ -356,6 +408,10 @@ to the upstream project, which targets a different range of devices.
 	Placeholder for the next version (at the beginning of the line):
 	### **WORK IN PROGRESS**
 -->
+### 0.9.0 (2026-12-15)
+* (U.R.D.L) Added Wake on LAN: a writable `actions.wakeOnLan` state takes a comma-separated list of MAC addresses and sends a WOL packet to each
+* (U.R.D.L) Added configurable cleanup of offline device channels (off by default; `0` days means immediately), plus a permanent `info.deviceHistory` record of every device ever seen by name, IP and MAC, which cleanup never shrinks
+
 ### 0.8.2 (2026-08-10)
 * (U.R.D.L) Fixed: `common.messagebox` was never declared in `io-package.json`, so the InfluxDB instance dropdown (#50) never actually loaded, regardless of instance state
 

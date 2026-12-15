@@ -176,6 +176,34 @@
 			"lg": 6,
 			"xl": 6
 		},
+		"cleanupOfflineDevices": {
+			"type": "checkbox",
+			"label": "Remove channels of devices offline for a long time",
+			"default": false,
+			"help": "Off by default. A device's name, IP and MAC stay in info.deviceHistory even after its channel is removed.",
+			"newLine": true,
+			"xs": 12,
+			"sm": 12,
+			"md": 8,
+			"lg": 6,
+			"xl": 6
+		},
+		"deviceCleanupDays": {
+			"type": "number",
+			"label": "Remove after (days offline)",
+			"min": 0,
+			"max": 3650,
+			"default": 30,
+			"validator": "data.deviceCleanupDays >= 0 && data.deviceCleanupDays <= 3650",
+			"validatorErrorText": "The cleanup threshold must be between 0 and 3650 days",
+			"help": "Counted on top of the offline timeout above, not instead of it. 0 removes a device as soon as it is marked offline. Has no effect unless the checkbox above is on.",
+			"hidden": "!data.cleanupOfflineDevices",
+			"xs": 12,
+			"sm": 6,
+			"md": 4,
+			"lg": 3,
+			"xl": 3
+		},
 		"_controlHeader": {
 			"type": "header",
 			"text": "Control",

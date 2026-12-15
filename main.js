@@ -6,7 +6,17 @@
 
 const utils = require('@iobroker/adapter-core');
 const { FreshTomatoClient, FreshTomatoError } = require('./lib/client');
-const { buildModel, buildTraffic, rateFrom, cpuUsageFromJiffies, influxTargets, influxAlias } = require('./lib/model');
+const {
+	buildModel,
+	buildTraffic,
+	rateFrom,
+	cpuUsageFromJiffies,
+	influxTargets,
+	influxAlias,
+	isMacAddress,
+	isCleanupDue,
+	macToId,
+} = require('./lib/model');
 const { createRedactor, redact } = require('./lib/redact');
 
 /** Poll interval bounds in seconds, mirroring what the admin UI allows. */
@@ -75,6 +85,8 @@ class Freshtomato extends utils.Adapter {
 		this.presenceCounters = new Map();
 		/** Timestamp of the last confirmed presence per MAC, for the timeout. */
 		this.lastPresent = new Map();
+		/** Name, IP and MAC of every device ever seen, keyed by id; outlives cleanup. */
+		this.deviceHistory = new Map();
 		/** Grace before a device without a live signal is marked offline, in ms. */
 		this.offlineTimeoutMs = 120000;
 		/** Whether the router accounts traffic at all; undefined until first poll. */
@@ -178,6 +190,7 @@ class Freshtomato extends utils.Adapter {
 		this.log.info(`Polling ${host}:${port || 80} every ${pollSeconds} s`);
 
 		await this.createStaticObjects();
+		await this.loadDeviceHistory();
 		await this.collectKnownDevices();
 		await this.initTrafficSelection();
 
@@ -187,6 +200,7 @@ class Freshtomato extends utils.Adapter {
 		this.subscribeStates('wlan.*.radioEnabled');
 		this.subscribeStates('network.*.renewLease');
 		this.subscribeStates('system.reboot');
+		this.subscribeStates('actions.wakeOnLan');
 		this.subscribeStates('devices.*.trafficEnabled');
 		this.pollTimer = this.setInterval(() => this.poll(), pollSeconds * 1000);
 
@@ -198,16 +212,66 @@ class Freshtomato extends utils.Adapter {
 	}
 
 	/**
+	 * Loads the permanent device record written by earlier runs.
+	 *
+	 * Keyed by id so collectKnownDevices below can tell which devices already
+	 * have an entry and which need one backfilled from their live channel.
+	 */
+	async loadDeviceHistory() {
+		try {
+			const state = await this.getStateAsync('info.deviceHistory');
+			const parsed = state && typeof state.val === 'string' ? JSON.parse(state.val) : [];
+			for (const entry of Array.isArray(parsed) ? parsed : []) {
+				if (entry && typeof entry.mac === 'string' && entry.mac) {
+					this.deviceHistory.set(macToId(entry.mac), entry);
+				}
+			}
+		} catch (error) {
+			this.log.debug(`Could not read existing device history, starting empty: ${this.redact(error.message)}`);
+		}
+	}
+
+	/**
 	 * Remembers device channels created by earlier runs so devices that vanish
 	 * while the adapter was stopped are still marked offline.
+	 *
+	 * Also preloads `lastPresent` from each channel's persisted `lastSeen`, so
+	 * the cleanup threshold survives a restart instead of restarting from
+	 * scratch, and backfills `info.deviceHistory` for any device that already
+	 * had a channel before that record existed.
 	 */
 	async collectKnownDevices() {
 		try {
 			const channels = await this.getChannelsOfAsync('devices');
 			for (const channel of channels || []) {
 				const id = channel._id.split('.').pop();
-				if (id) {
-					this.knownDevices.add(id);
+				if (!id) {
+					continue;
+				}
+				this.knownDevices.add(id);
+
+				const lastSeenState = await this.getStateAsync(`devices.${id}.lastSeen`);
+				const lastSeen = lastSeenState && typeof lastSeenState.val === 'number' ? lastSeenState.val : undefined;
+				if (lastSeen !== undefined) {
+					this.lastPresent.set(id, lastSeen);
+				}
+
+				if (!this.deviceHistory.has(id)) {
+					const [mac, ip, hostname] = await Promise.all([
+						this.getStateAsync(`devices.${id}.mac`),
+						this.getStateAsync(`devices.${id}.ip`),
+						this.getStateAsync(`devices.${id}.hostname`),
+					]);
+					const macVal = mac && typeof mac.val === 'string' ? mac.val : '';
+					const hostnameVal = hostname && typeof hostname.val === 'string' ? hostname.val : '';
+					const seen = lastSeen ?? Date.now();
+					this.deviceHistory.set(id, {
+						mac: macVal,
+						name: hostnameVal || macVal || id,
+						ip: ip && typeof ip.val === 'string' ? ip.val : '',
+						firstSeen: seen,
+						lastSeen: seen,
+					});
 				}
 			}
 		} catch (error) {
@@ -405,6 +469,18 @@ class Freshtomato extends utils.Adapter {
 			!!this.config.allowReboot,
 		);
 
+		// No opt-in, unlike system.reboot: waking a device does not disconnect
+		// anyone else on the network.
+		await this.ensureContainer('actions', 'channel', 'Actions');
+		await this.ensureCommandState(
+			'actions.wakeOnLan',
+			'Wake on LAN (comma-separated MAC addresses, aa:bb:cc:dd:ee:ff)',
+			'string',
+			'text',
+			false,
+			true,
+		);
+
 		await this.ensureContainer('devices', 'device', 'Connected devices');
 		await this.ensureState('devices.count', 'Connected devices', 'number', 'value');
 		await this.ensureState('devices.wirelessCount', 'Wireless clients', 'number', 'value');
@@ -416,6 +492,10 @@ class Freshtomato extends utils.Adapter {
 		// reconcile only ever disables its own, never a datapoint the user
 		// enabled by hand in the object browser.
 		await this.ensureState('info.influxManaged', 'Datapoints logged to InfluxDB', 'string', 'json');
+
+		// Every device ever seen, independent of whether its devices.<mac>
+		// channel still exists. Cleanup below removes the channel, never this.
+		await this.ensureState('info.deviceHistory', 'Devices ever seen (name, IP, MAC)', 'string', 'json');
 	}
 
 	/**
@@ -764,6 +844,11 @@ class Freshtomato extends utils.Adapter {
 				return;
 			}
 
+			if (path === 'actions.wakeOnLan') {
+				await this.handleWakeOnLanRequest(state.val);
+				return;
+			}
+
 			const traffic = path.match(/^devices\.([0-9a-f]{12})\.trafficEnabled$/);
 			if (traffic) {
 				await this.setTrafficEnabled(traffic[1], state.val === true || state.val === 'true' || state.val === 1);
@@ -818,6 +903,41 @@ class Freshtomato extends utils.Adapter {
 		// regular interval picks it up once it answers again.
 		this.connected = false;
 		await this.write('info.connection', false);
+	}
+
+	/**
+	 * Sends a Wake on LAN magic packet for one or more devices.
+	 *
+	 * Accepts a comma-separated list of MAC addresses in colon notation. Every
+	 * address is validated before anything is sent — a single malformed one
+	 * rejects the whole list, rather than silently waking only the valid ones.
+	 *
+	 * @param {unknown} value - What was written to the state
+	 */
+	async handleWakeOnLanRequest(value) {
+		const raw = String(value ?? '');
+		const macs = raw
+			.split(',')
+			.map(mac => mac.trim())
+			.filter(mac => mac !== '');
+
+		if (macs.length === 0) {
+			this.log.debug('Ignoring empty Wake on LAN request');
+			return;
+		}
+
+		const invalid = macs.filter(mac => !isMacAddress(mac));
+		if (invalid.length > 0) {
+			this.log.error(
+				`Wake on LAN request rejected: not a MAC address in aa:bb:cc:dd:ee:ff notation: ${invalid.join(', ')}`,
+			);
+			return;
+		}
+
+		this.log.info(`Sending Wake on LAN to ${macs.join(', ')}`);
+		await this.client.wakeOnLan(macs);
+		// No poll afterwards: a woken device is not something this adapter
+		// reports on, and the router's own state is unaffected.
 	}
 
 	/**
@@ -1050,6 +1170,16 @@ class Freshtomato extends utils.Adapter {
 				// lastSeen tracks the last real sign of life, so it is only
 				// stamped on a confirmed presence, never on every poll.
 				await this.write(`devices.${device.id}.lastSeen`, now);
+				// Permanent record, kept regardless of whether cleanup is even
+				// enabled: firstSeen survives from whatever entry already existed.
+				const existing = this.deviceHistory.get(device.id);
+				this.deviceHistory.set(device.id, {
+					mac: device.mac,
+					name: device.hostname || device.mac,
+					ip: device.ip,
+					firstSeen: existing ? existing.firstSeen : now,
+					lastSeen: now,
+				});
 			}
 			const last = this.lastPresent.get(device.id);
 			const online = last !== undefined && now - last <= this.offlineTimeoutMs;
@@ -1099,12 +1229,52 @@ class Freshtomato extends utils.Adapter {
 			}
 		}
 
+		// Written after the loops above, since they are what update
+		// deviceHistory for this poll. Unaffected by cleanup below: that only
+		// ever removes a live channel, never an entry here.
+		await this.write('info.deviceHistory', JSON.stringify([...this.deviceHistory.values()]));
+
+		await this.cleanupOfflineDevices(now);
+
 		// this.knownDevices covers every device ever seen, including ones that
 		// dropped out of the router tables entirely, so it is the right
 		// denominator for "offline" rather than model.deviceCount, which only
-		// counts what is in the router tables on this particular poll.
+		// counts what is in the router tables on this particular poll. Read
+		// after cleanup, so a removed device's slot does not linger in either
+		// count for a full extra poll.
 		await this.write('devices.onlineCount', onlineCount);
 		await this.write('devices.offlineCount', this.knownDevices.size - onlineCount);
+	}
+
+	/**
+	 * Removes the channel of a device that has been offline longer than the
+	 * configured threshold, if the owner has turned this on.
+	 *
+	 * `info.deviceHistory` is never touched here — that record is meant to
+	 * outlive the channel, which is the whole point of having it.
+	 *
+	 * @param {number} now - Timestamp this poll started
+	 */
+	async cleanupOfflineDevices(now) {
+		if (!this.config.cleanupOfflineDevices) {
+			return;
+		}
+		const days = Number(this.config.deviceCleanupDays);
+		for (const id of [...this.knownDevices]) {
+			if (!isCleanupDue(now, this.lastPresent.get(id), this.offlineTimeoutMs, days)) {
+				continue;
+			}
+			await this.delObjectAsync(`devices.${id}`, { recursive: true });
+			this.knownDevices.delete(id);
+			this.lastPresent.delete(id);
+			this.deviceLabels.delete(id);
+			this.trafficMacs.delete(id);
+			this.trafficPrevious.delete(id);
+			this.presenceCounters.delete(id);
+			this.log.info(
+				`Removed the channel for device ${id}; it was offline for more than ${days} day(s) past the usual timeout. It stays in info.deviceHistory.`,
+			);
+		}
 	}
 
 	/**

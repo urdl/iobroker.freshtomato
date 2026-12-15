@@ -19,12 +19,13 @@ Die Kurzfassung steht in der [README](../../README.md) (englisch).
 4. [Der Objektbaum](#der-objektbaum)
 5. [Anwesenheitserkennung](#anwesenheitserkennung)
 6. [Verkehr pro Gerät](#verkehr-pro-gerät)
-7. [Steuerung](#steuerung)
-8. [InfluxDB-Protokollierung](#influxdb-protokollierung)
-9. [Mehrere Router betreiben](#mehrere-router-betreiben)
-10. [Eigenheiten und Fallstricke](#eigenheiten-und-fallstricke)
-11. [Fehlersuche](#fehlersuche)
-12. [Bekannte Grenzen](#bekannte-grenzen)
+7. [Geräte-Aufräumen](#geräte-aufräumen)
+8. [Steuerung](#steuerung)
+9. [InfluxDB-Protokollierung](#influxdb-protokollierung)
+10. [Mehrere Router betreiben](#mehrere-router-betreiben)
+11. [Eigenheiten und Fallstricke](#eigenheiten-und-fallstricke)
+12. [Fehlersuche](#fehlersuche)
+13. [Bekannte Grenzen](#bekannte-grenzen)
 
 ---
 
@@ -126,6 +127,8 @@ Signatur einer vertrauenswürdigen Stelle.
 | **Request timeout** | `15` s | Wie lange eine einzelne Anfrage dauern darf. Erlaubt 5–120 s. Siehe unten. |
 | **Offline timeout** | `120` s | Karenzzeit, bis ein Gerät ohne Lebenszeichen als offline gilt. Erlaubt 0–3600 s. Ausführlich unter [Anwesenheitserkennung](#anwesenheitserkennung). |
 | **Create one channel per connected device** | ein | Legt je verbundenem Gerät einen eigenen Kanal an. |
+| **Remove channels of devices offline for a long time** | aus | Standardmäßig aus, ein Update ändert also nichts von selbst. Ausführlich unter [Geräte-Aufräumen](#geräte-aufräumen). |
+| **Remove after (days offline)** | `30` | Nur sichtbar, wenn obiges aktiv ist. Erlaubt 0–3650 Tage. Zusätzlich zum Offline-Timeout, nicht anstelle davon; 0 entfernt ein Gerät, sobald es als offline gilt. |
 
 **Zum Poll-Intervall:** Jeder Durchlauf schreibt mehrere hundert Datenpunkte.
 Läuft ein Durchlauf länger als das Intervall, wird der nächste übersprungen
@@ -185,7 +188,7 @@ Ausführlich unter [InfluxDB-Protokollierung](#influxdb-protokollierung).
 
 | Zweig | Inhalt |
 |---|---|
-| `info` | `connection`, `firmware`, `model`, `routerName`, `uptime`, `uptimeText`, `lastUpdate`, `influxManaged` |
+| `info` | `connection`, `firmware`, `model`, `routerName`, `uptime`, `uptimeText`, `lastUpdate`, `influxManaged`, `deviceHistory` (jedes jemals gesehene Gerät als JSON, siehe [Geräte-Aufräumen](#geräte-aufräumen)) |
 | `system` | CPU-Temperatur, CPU-Auslastung, Lastmittelwerte, Speicher, Swap, NVRAM-Belegung, Prozesse, CPU- und Bootloader-Angaben, **`reboot`** |
 | `network.wan`, `network.wan2` … | IP, Netzmaske, Gateway, DNS, Domain, Hostname, Protokoll, MAC, MTU, `connected`, `uptime` (Verbindungsdauer), `leaseRemaining` (Rest-Laufzeit der WAN-DHCP-Lease), **`renewLease`**. Nur tatsächlich genutzte WANs werden angelegt. |
 | `network.lan` | IP, Netzmaske, MAC, Gateway, Bridge-Schnittstelle, DHCP-Bereich |
@@ -195,6 +198,7 @@ Ausführlich unter [InfluxDB-Protokollierung](#influxdb-protokollierung).
 | `usb.<disk+partition>` | Hersteller, Produkt, Disk, Partitionsnummer, Datenträgername, Mountpoint, Dateisystem, Größe gesamt/frei/belegt, Prozent belegt, `attached`. Ein Eintrag je gemounteter Partition; beim Abziehen bleiben die Größenangaben stehen, nur `attached` wird `false`. |
 | `devices` | `count`, `wirelessCount`, `onlineCount`, `offlineCount`, `json` |
 | `devices.<mac>` | siehe unten |
+| `actions` | **`wakeOnLan`** |
 
 **Fett** = beschreibbar.
 
@@ -353,15 +357,46 @@ Verkehr zuschreiben.
 
 ---
 
+## Geräte-Aufräumen
+
+Bisher wird ein Geräte-Kanal **nie von selbst gelöscht**: Ein Gerät, das aus
+dem Netz verschwindet, bleibt dauerhaft mit `online: false` im Objektbaum
+stehen. Über lange Zeit sammeln sich so Kanäle für Geräte, die nicht
+wiederkommen — ein Gästehandy, eine alte DHCP-Lease.
+
+**Remove channels of devices offline for a long time** macht daraus ein
+echtes Aufräumen, gezählt in Tagen **zusätzlich** zum normalen Offline-Timeout
+oben, nicht anstelle davon. `0` entfernt ein Gerät, sobald es überhaupt als
+offline gilt; jede andere Zahl legt zusätzliche Karenztage drauf. Die Option
+ist **standardmäßig aus**, ein Adapter-Update ändert also nichts, bis sie
+bewusst eingeschaltet wird.
+
+Das Löschen des Kanals vergisst das Gerät nicht. `info.deviceHistory` ist eine
+JSON-Liste aller jemals gesehenen Geräte — Name, IP-Adresse, MAC-Adresse,
+erstmals und zuletzt gesehen — komplett getrennt von den lebenden
+`devices.<mac>`-Kanälen und **nie** durch das Aufräumen verkleinert, egal ob
+die Option an ist oder nicht. Sie übersteht einen Adapter-Neustart, und beim
+ersten Lauf nach einem Update auf eine Version mit dieser Funktion wird sie aus
+den bereits bestehenden Geräte-Kanälen rückwirkend befüllt — nichts bereits
+Bekanntes geht verloren.
+
+**Bekannte Grenze:** `info.deviceHistory` hat keine Obergrenze, mit Absicht —
+Dauerhaftigkeit ist der Zweck. Siehe
+[Bekannte Grenzen](#bekannte-grenzen) für den Fall häufig wechselnder,
+zufälliger MAC-Adressen.
+
+---
+
 ## Steuerung
 
-Drei Datenpunkte sind beschreibbar:
+Vier Datenpunkte sind beschreibbar:
 
 | Datenpunkt | Wirkung | Absicherung |
 |---|---|---|
 | `wlan.<band>.radioEnabled` | Schaltet dieses Funkmodul ein/aus | – |
 | `network.<wan>.renewLease` | Erneuert die DHCP-Lease dieses WAN | – |
 | `system.reboot` | Startet den Router neu | Option nötig, siehe unten |
+| `actions.wakeOnLan` | Sendet ein Wake-on-LAN-Paket | – |
 
 ### Wie bestätigt wird
 
@@ -394,6 +429,26 @@ Nur der Wert **`true`** löst aus; ein beliebiger „wahrer" Wert tut nichts.
 
 Dass der Router während des Neustarts nicht mehr antwortet, ist erwartet und
 wird nicht als Fehler gewertet.
+
+### Wake on LAN
+
+Eine oder mehrere MAC-Adressen, im Format `aa:bb:cc:dd:ee:ff` und
+kommagetrennt, auf `actions.wakeOnLan` schreiben, um an jede ein
+Wake-on-LAN-Magic-Packet zu senden. Jede Adresse wird vor dem Senden geprüft —
+eine einzige ungültige verwirft den gesamten Schreibvorgang und loggt einen
+Fehler, statt nur die gültigen aufzuwecken.
+
+Das läuft über den Router-eigenen Endpunkt `/wakeup.cgi`, denselben, den auch
+die Seite *Tools: Wake on LAN* nutzt, und ist **gegen einen echten Router
+verifiziert**: Ein ausgeschaltetes Gerät wachte auf. Mehrere MAC-Adressen in
+einem Schreibvorgang sind **nicht** auf dieselbe Art verifiziert — sie werden
+kommagetrennt zusammengefügt, analog dazu, wie der Router selbst mehrere MACs
+für eine statische DHCP-Lease kommagetrennt speichert, aber die Router-eigene
+Seite liest sie aus einer Textarea, deren Trennverhalten von hier aus nicht
+beobachtbar ist.
+
+Kein Opt-in nötig, anders als beim Neustart: Ein aufgewecktes Gerät trennt
+niemanden sonst vom Netz.
 
 ---
 
@@ -662,3 +717,11 @@ aktuelle IP übersprungen, statt geraten.
 **Nicht jeder Router kann alles.** Sensoren (CPU-/Radio-Temperatur) und
 Verkehrszählung hängen an Hardware und Betriebsmodus. Fehlende Werte bleiben
 leer, statt erfunden zu werden.
+
+**`info.deviceHistory` wächst unbegrenzt — mit Absicht**, siehe
+[Geräte-Aufräumen](#geräte-aufräumen). Geräte, die ihre MAC-Adresse je
+Netzwerk-Beitritt zufällig wählen (iOS/Android bei als „privat" markierten
+Netzen, da sie dann ohnehin keine feste MAC mehr haben), erzeugen dadurch
+laufend neue, dauerhafte Einträge. Auf einem stark frequentierten
+Gäste-WLAN kann sich das über Monate oder Jahre zu einer größeren Liste
+summieren — unabhängig davon, ob das Aufräumen selbst aktiv ist.

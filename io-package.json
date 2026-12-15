@@ -1,8 +1,21 @@
 {
 	"common": {
 		"name": "freshtomato",
-		"version": "0.8.2",
+		"version": "0.9.0",
 		"news": {
+			"0.9.0": {
+				"en": "(U.R.D.L) Added Wake on LAN: a writable `actions.wakeOnLan` state takes a comma-separated list of MAC addresses and sends a WOL packet to each\n(U.R.D.L) Added configurable cleanup of offline device channels (off by default; `0` days means immediately), plus a permanent `info.deviceHistory` record of every device ever seen by name, IP and MAC, which cleanup never shrinks",
+				"de": "(U.R.D.L) Wake on LAN hinzugefügt: Ein beschreibbares `Actions.WakeOnLAN` sendet aus einer kommagetrennten Liste von MAC-Adressen jeweils ein WOL-Paket\n(U.R.D.L) Konfigurierbare Säuberung von Offline-Gerätekanälen hinzugefügt (standardmäßig aus; 0 Tage heißt sofort) sowie permanente `info.deviceHistory`-Liste aller Geräte mit Namen, IP und MAC, die nie schrumpft",
+				"ru": "(U.R.D.L) Добавлено Wake on LAN: доступное для записи состояние Actions.wakeOnLan принимает список MAC-адресов, разделенных запятыми, и отправляет каждому из них пакет WOL\n(U.R.D.L) Добавлена настраиваемая очистка каналов автономных устройств (по умолчанию отключена; «0» дней означает немедленно), а также постоянная запись «Info.DeviceHistory» каждого устройства, которое когда-либо было просмотрено по имени, IP и MAC, и эта очистка никогда не сокращается",
+				"pt": "(U.R.D.L) Adicionado: um estado gravável `actions.wakeOnLAN` pega uma lista de endereços MAC e envia um pacote WOL para cada\n(U.R.D.L) Adicionou a limpeza configurável de canais offline (desativada por padrão; `0` dias significa imediato), além de um registro permanente de `info.deviceHistory` de cada dispositivo visto por nome, IP e MAC.",
+				"nl": "(U.R.D.L) Wake on LAN toegevoegd: een schrijfbare status van `Actions.WakeOnLAN` vereist een lijst van MAC-adressen die door komma's gescheiden zijn en stuurt een WOL-pakket naar elk van deze adressen\n(U.R.D.L) Configureerbare opschoning van offline apparaatkanalen toegevoegd (standaard uitgeschakeld; `0` dagen betekent onmiddellijk), plus een permanent 'Info.DeviceHistory'-record van elk apparaat dat ooit is gezien op naam, IP en MAC, waarbij het opschonen nooit krimpt",
+				"fr": "(U.R.D.L) Ajout de Wake on LAN : un état « Actions.WakeOnLAN » en écriture prend une liste d'adresses MAC séparées par des virgules et envoie un paquet WOL à chaque\n(U.R.D.L) Ajout d'un nettoyage configurable des chaînes hors ligne (désactivé par défaut ; « 0 » jour signifie « immédiat »), ainsi que d'un enregistrement permanent « Info.DeviceHistory » de chaque appareil vu par nom, IP et MAC, qui ne diminue jamais",
+				"it": "(U.R.D.L) Aggiunto Wake on LAN: uno stato `Actions.WakeOnLAN` scrivibile prende un elenco di indirizzi MAC e invia un pacchetto WOL a ciascuno\n(U.R.D.L) Aggiunta la pulizia configurabile dei canali offline dei dispositivi (disattivata di default; «0\" giorni significa subito) e un record permanente «Info.DeviceHistory» di ogni dispositivo visto per nome, IP e MAC",
+				"es": "(U.R.D.L) Añadido Wake on LAN: un estado escribible de `Actions.WakeOnLAN` toma una lista de direcciones MAC separadas por comas y envía un paquete WOL a cada\n(U.R.D.L) Se añadió una limpieza configurable de los canales de los dispositivos fuera de línea (desactivado por defecto; 0 días significa inmediato), además de un registro permanente de «info.DeviceHistory» de todos los dispositivos vistos por nombre, IP y MAC, que la limpieza nunca se reduce",
+				"pl": "(U.R.D.L) Dodano Wake on LAN: zapisywny stan `Actions.WakeOnlan` pobiera oddzieloną przecinkami listę adresów MAC i wysyła pakiet WOL do każdego\n(U.R.D.L) Dodano konfigurowalne czyszczenie kanałów urządzeń offline (domyślnie wyłączone; „0” dni oznacza natychmiast) oraz stały zapis „Info.DeviceHistory” każdego urządzenia widzianego pod nazwą, adresem IP i MAC, którego czyszczenie nigdy się nie kurczy",
+				"uk": "(U.R.D.L) Додано Wake on LAN: стан `Actions.WakeOnLAN`, який можна записувати, приймає список MAC-адрес, розділений комами, і надсилає пакет WOL кожному\n(U.R.D.L) Додано настроюване очищення каналів автономних пристроїв (вимкнено за замовчуванням; `0` днів означає негайно), а також постійний запис `Info.DeviceHistory` кожного пристрою, коли-небудь побаченого за іменем, IP та MAC, очищення якого ніколи не скорочується",
+				"zh-cn": "(U.R.DL) 添加了局域网唤醒：可写的 `Actions.WakeonLAN` 状态采用以逗号分隔的 MAC 地址列表并向每个地址发送一个 WOL 数据包\n(U.R.DL) 添加了可配置的离线设备频道清理功能（默认情况下处于关闭状态；`0`天表示立即清理），外加一个永久性的 “Info.deviceHistory” 记录，记录有史以来看到的每台设备的名称、IP 和 MAC，清理工作永不缩小"
+			},
 			"0.8.2": {
 				"en": "(U.R.D.L) Fixed: `common.messagebox` was never declared in `io-package.json`, so the InfluxDB instance dropdown (#50) never actually loaded, regardless of instance state",
 				"de": "(U.R.D.L) Fixed: `common.messagebox` wurde nie in `io-package.json` deklariert, so dass die InfluxDB-Instanz-Dropdown (#50) nie wirklich geladen wurde, unabhängig vom Instanzzustand",
@@ -44,10 +57,6 @@
 			"0.7.0": {
 				"en": "(U.R.D.L) Added WAN connection uptime and DHCP lease remaining, read from the same `stats` object the router's own status page uses\n(U.R.D.L) Added attached USB storage: one object per mounted partition with vendor, product, size, free space and mount point",
 				"de": "(U.R.D.L) WAN-Verbindungsdauer und Rest-Laufzeit der DHCP-Lease ergänzt, gelesen aus demselben `stats`-Objekt, das auch die Statusseite des Routers selbst nutzt\n(U.R.D.L) Angesteckten USB-Speicher ergänzt: ein Objekt je gemounteter Partition mit Hersteller, Produkt, Größe, freiem Speicher und Mountpoint"
-			},
-			"0.6.0": {
-				"en": "The request timeout is now a setting, 5 to 120 seconds: an older router on a slow link needed 19 s for one page, which the fixed 15 s cap could never satisfy. That page is also skipped entirely once a router has shown it accounts no traffic, which took a poll from 8.7 s to 0.1 s. A timeout on a host name now says so, since a lookup that never returns hits the same deadline. A port you set yourself survives toggling HTTPS, and setting the InfluxDB instance to disabled now switches the logging off where it was enabled. Adds a German manual covering every setting and the adapter's quirks.",
-				"de": "Das Anfrage-Timeout ist jetzt einstellbar, 5 bis 120 Sekunden: Ein älterer Router an einer langsamen Leitung brauchte 19 s für eine Seite, was die fest verdrahteten 15 s nie erfüllen konnten. Diese Seite entfällt zudem ganz, sobald ein Router gezeigt hat, dass er keinen Verkehr zählt — ein Durchlauf sank dadurch von 8,7 s auf 0,1 s. Ein Timeout bei einem Hostnamen weist nun darauf hin, dass auch eine hängende Namensauflösung in dieselbe Frist läuft. Ein selbst gesetzter Port übersteht das Umschalten von HTTPS, und die InfluxDB-Instanz auf „disabled\" zu setzen schaltet die Protokollierung dort ab, wo sie eingeschaltet wurde. Neu ist ein deutsches Handbuch zu allen Einstellungen und Eigenheiten."
 			}
 		},
 		"titleLang": {
@@ -129,6 +138,8 @@
 		"requestTimeout": 15,
 		"offlineTimeout": 120,
 		"createDeviceObjects": true,
+		"cleanupOfflineDevices": false,
+		"deviceCleanupDays": 30,
 		"allowReboot": false,
 		"influxInstance": "",
 		"influxPrefix": "",

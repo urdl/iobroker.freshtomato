@@ -3007,12 +3007,12 @@
         "options": [
           {
             "selected": true,
-            "text": "Main Router",
+            "text": "Main router",
             "value": "main-router"
           },
           {
             "selected": false,
-            "text": "AP Router (secondary, access point mode)",
+            "text": "AP router (access point mode)",
             "value": "ap-router"
           }
         ],
