@@ -1,8 +1,21 @@
 {
 	"common": {
 		"name": "freshtomato",
-		"version": "0.9.0",
+		"version": "0.9.1",
 		"news": {
+			"0.9.1": {
+				"en": "(U.R.D.L) Fixed the GitHub Actions integration-test CI, which had been broken since js-controller's \"dev\" channel moved to major version 6 (\"Kiera\"); bumped `@iobroker/testing` from 5.3.0 to 6.3.6 to match",
+				"de": "(U.R.D.L) Das GitHub Actions Integrationstest-CI wurde repariert, seit JS-Controllers Kanal „dev“ auf Hauptversion 6 („Kiera“) umgestellt wurde; „@iobroker /testing“ wurde passend dazu von 5.3.0 auf 6.3.6 erhöht",
+				"ru": "(U.R.D.L) Исправлен интерфейс интеграционного тестирования GitHub Actions, который был сломан после перехода канала js-controller «dev» на основную версию 6 («Kiera»); изменен уровень «@iobroker /testing» с 5.3.0 до 6.3.6 в соответствии с требованиями",
+				"pt": "(U.R.D.L) Corrigido o CI do teste de integração do GitHub Actions, que estava quebrado desde que o canal “dev” do js-controller mudou para a versão 6 (“Kiera”); aumentou `@iobroker /testing` de 5.3.0 para 6.3.6",
+				"nl": "(U.R.D.L) De CI van de GitHub Actions-integratietest is opgelost, die kapot was sinds de overstap van het „dev” -kanaal van de js-controller naar de hoofdversie 6 („Kiera”); hij verhoogde `@iobroker /testing` van 5.3.0 naar 6.3.6 om overeen te komen",
+				"fr": "(U.R.D.L) A corrigé le CI de test d'intégration de GitHub Actions, qui était cassé depuis le passage de la chaîne « dev » de js-controller à la version majeure 6 (« Kiera ») ; il a fait passer `@iobroker /testing` de 5.3.0 à 6.3.6",
+				"it": "(U.R.D.L) Risolto il test di integrazione di GitHub Actions, interrotto da quando il canale «dev» di js-controller è passato alla versione 6 principale («Kiera»); ha aumentato `@iobroker /testing` da 5.3.0 a 6.3.6",
+				"es": "(U.R.D.L) Se corrigió el CI de pruebas de integración de GitHub Actions, que no funcionaba desde que el canal «dev» de js-controller pasó a la versión principal 6 («Kiera»); pasó `@iobroker /testing` de 5.3.0 a 6.3.6 para que coincidiera",
+				"pl": "(U.R.D.L) Naprawiono CI integracji-testu GitHub Actions, który został przerwany od czasu przeniesienia kanału „dev” kontrolera js do głównej wersji 6 („Kiera”); uderzyło `@iobroker /testing` z 5.3.0 do 6.3.6, aby dopasować",
+				"uk": "(U.R.D.L) Виправлено CI інтеграційного тестування дій GitHub, який був зламаний з моменту переміщення каналу «dev» js-controller до основної версії 6 («Kiera»); збільшив `@iobroker /testing` з 5.3.0 на 6.3.6, щоб відповідати",
+				"zh-cn": "(U.R.D.L) 修复了 GitHub Actions 集成测试 CI，自从 js-controller 的 “开发” 频道移至主要版本 6（“Kiera”）以来，该集成测试 CI 就已损坏；将 @iobroker /testing 从 5.3.0 升级到 6.3.6 以匹配该版本"
+			},
 			"0.9.0": {
 				"en": "(U.R.D.L) Added Wake on LAN: a writable `actions.wakeOnLan` state takes a comma-separated list of MAC addresses and sends a WOL packet to each\n(U.R.D.L) Added configurable cleanup of offline device channels (off by default; `0` days means immediately), plus a permanent `info.deviceHistory` record of every device ever seen by name, IP and MAC, which cleanup never shrinks",
 				"de": "(U.R.D.L) Wake on LAN hinzugefügt: Ein beschreibbares `Actions.WakeOnLAN` sendet aus einer kommagetrennten Liste von MAC-Adressen jeweils ein WOL-Paket\n(U.R.D.L) Konfigurierbare Säuberung von Offline-Gerätekanälen hinzugefügt (standardmäßig aus; 0 Tage heißt sofort) sowie permanente `info.deviceHistory`-Liste aller Geräte mit Namen, IP und MAC, die nie schrumpft",
@@ -53,10 +66,6 @@
 			"0.7.1": {
 				"en": "(U.R.D.L) Fixed: a router without USB/NAS support was misdiagnosed as having a wrong HTTP ID, because that call answers with an empty body when there is nothing to report and every other call was expected to never do that",
 				"de": "Fix: Ein Router ohne USB/NAS-Unterstützung wurde fälschlich als \"HTTP-ID falsch\" gemeldet — dieser Aufruf antwortet mit leerem Body, wenn es nichts zu melden gibt, während ein leerer Body bei allen anderen Aufrufen weiterhin zurecht auf eine falsche HTTP-ID hindeutet"
-			},
-			"0.7.0": {
-				"en": "(U.R.D.L) Added WAN connection uptime and DHCP lease remaining, read from the same `stats` object the router's own status page uses\n(U.R.D.L) Added attached USB storage: one object per mounted partition with vendor, product, size, free space and mount point",
-				"de": "(U.R.D.L) WAN-Verbindungsdauer und Rest-Laufzeit der DHCP-Lease ergänzt, gelesen aus demselben `stats`-Objekt, das auch die Statusseite des Routers selbst nutzt\n(U.R.D.L) Angesteckten USB-Speicher ergänzt: ein Objekt je gemounteter Partition mit Hersteller, Produkt, Größe, freiem Speicher und Mountpoint"
 			}
 		},
 		"titleLang": {

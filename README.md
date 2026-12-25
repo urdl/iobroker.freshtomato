@@ -408,6 +408,9 @@ to the upstream project, which targets a different range of devices.
 	Placeholder for the next version (at the beginning of the line):
 	### **WORK IN PROGRESS**
 -->
+### 0.9.1 (2026-12-25)
+* (U.R.D.L) Fixed the GitHub Actions integration-test CI, which had been broken since js-controller's "dev" channel moved to major version 6 ("Kiera"); bumped `@iobroker/testing` from 5.3.0 to 6.3.6 to match
+
 ### 0.9.0 (2026-12-15)
 * (U.R.D.L) Added Wake on LAN: a writable `actions.wakeOnLan` state takes a comma-separated list of MAC addresses and sends a WOL packet to each
 * (U.R.D.L) Added configurable cleanup of offline device channels (off by default; `0` days means immediately), plus a permanent `info.deviceHistory` record of every device ever seen by name, IP and MAC, which cleanup never shrinks
